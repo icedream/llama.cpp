@@ -13037,6 +13037,24 @@ static void ggml_vk_add1(ggml_backend_vk_context * ctx, vk_context& subctx, cons
     });
 }
 
+// Fold a flat element-wise dispatch into 2D when x alone would exceed the
+// device's maxComputeWorkGroupCount (Intel Vulkan: 65536). Safe for
+// order-free element-wise ops whose shader linearizes gl_GlobalInvocationID
+// as y * (gl_NumWorkGroups.x * wgsize) + x and bounds-checks against KX
+// (fill.comp, arange.comp do). PR #27742 comment (twentyonemore1): qwen4exp
+// context-scaled buffers reach 33.7M elements at ~64K ctx = 65,792 workgroups.
+static std::array<uint32_t, 3> ggml_vk_fold_1d_elements(ggml_backend_vk_context * ctx, const vk_pipeline &pipeline, uint32_t ne) {
+    const uint32_t wgsz    = pipeline->wg_denoms[0];
+    const uint32_t max_wg0 = ctx->device->properties.limits.maxComputeWorkGroupCount[0];
+    uint32_t nx = ne, ny = 1;
+    if (CEIL_DIV(ne, wgsz) > max_wg0) {
+        const uint32_t total_wg = CEIL_DIV(ne, wgsz);
+        ny = CEIL_DIV(total_wg, max_wg0);
+        nx = CEIL_DIV(total_wg, ny) * wgsz;
+    }
+    return { nx, ny, 1 };
+}
+
 static void ggml_vk_arange(ggml_backend_vk_context * ctx, vk_context& subctx, ggml_tensor * dst) {
     VK_LOG_DEBUG("ggml_vk_arange(dst=" << dst << ", ne=" << ggml_nelements(dst) << ")");
 
@@ -13054,7 +13072,7 @@ static void ggml_vk_arange(ggml_backend_vk_context * ctx, vk_context& subctx, gg
     ggml_pipeline_request_descriptor_sets(ctx, pipeline, 1);
     vk_subbuffer dst_buf = ggml_vk_tensor_subbuffer(ctx, dst, false);
 
-    std::array<uint32_t, 3> elements = { (uint32_t)ggml_nelements(dst), 1, 1 };
+    const std::array<uint32_t, 3> elements = ggml_vk_fold_1d_elements(ctx, pipeline, (uint32_t)ggml_nelements(dst));
 
     ggml_vk_dispatch_pipeline(ctx, subctx, pipeline, { dst_buf }, pc, elements);
 }
@@ -13076,7 +13094,7 @@ static void ggml_vk_fill(ggml_backend_vk_context * ctx, vk_context& subctx, ggml
     ggml_pipeline_request_descriptor_sets(ctx, pipeline, 1);
     vk_subbuffer dst_buf = ggml_vk_tensor_subbuffer(ctx, dst, false);
 
-    std::array<uint32_t, 3> elements = { (uint32_t)ggml_nelements(dst), 1, 1 };
+    const std::array<uint32_t, 3> elements = ggml_vk_fold_1d_elements(ctx, pipeline, (uint32_t)ggml_nelements(dst));
 
     ggml_vk_dispatch_pipeline(ctx, subctx, pipeline, { dst_buf }, pc, elements);
 }
