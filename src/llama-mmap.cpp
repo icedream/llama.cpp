@@ -5,6 +5,7 @@
 #include "ggml.h"
 
 #include <cstring>
+#include <cstdlib>
 #include <climits>
 #include <stdexcept>
 #include <cerrno>
@@ -471,9 +472,24 @@ struct llama_mmap::impl {
         int flags = MAP_SHARED;
         if (numa) { prefetch = 0; }
 #ifdef __linux__
-        if (posix_fadvise(fd, 0, 0, POSIX_FADV_SEQUENTIAL)) {
-            LLAMA_LOG_WARN("warning: posix_fadvise(.., POSIX_FADV_SEQUENTIAL) failed: %s\n",
-                    strerror(errno));
+        // GGML_MMAP_ADVICE: sequential (default) | normal | random
+        // MoE models fault in expert tensors randomly; the SEQUENTIAL hint makes the
+        // kernel grow readahead up to ~8 MB per fault, causing large read amplification
+        // on cold start (measured ~6x on a 103 GB Q4_K_XL qwen4exp model). "random"
+        // disables readahead for the whole file; "normal" keeps the default window.
+        int fadv = POSIX_FADV_SEQUENTIAL;
+        if (const char * adv = getenv("GGML_MMAP_ADVICE")) {
+            if (0 == strcmp(adv, "random")) {
+                fadv = POSIX_FADV_RANDOM;
+            } else if (0 == strcmp(adv, "normal")) {
+                fadv = POSIX_FADV_NORMAL;
+            } else {
+                LLAMA_LOG_WARN("warning: unknown GGML_MMAP_ADVICE '%s', using sequential\n", adv);
+            }
+        }
+        LLAMA_LOG_DEBUG("mmap advice for fd %d: %d\n", fd, fadv);
+        if (posix_fadvise(fd, 0, 0, fadv)) {
+            LLAMA_LOG_WARN("warning: posix_fadvise(.., %d) failed: %s\n", fadv, strerror(errno));
         }
         // MAP_POPULATE would fault in the lazy ranges too
         if (prefetch && lazy_ranges.empty()) { flags |= MAP_POPULATE; }
