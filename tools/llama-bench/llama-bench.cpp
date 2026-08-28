@@ -794,12 +794,13 @@ static cmd_params parse_cmd_params(int argc, char ** argv) {
                     invalid_param = true;
                     break;
                 }
+                const std::string v = argv[i];
                 enum llama_tensor_read_lazy trl;
-                if (argv[i] == "off") {
+                if (v == "off") {
                     trl = LLAMA_TENSOR_READ_LAZY_OFF;
-                } else if (argv[i] == "auto") {
+                } else if (v == "auto") {
                     trl = LLAMA_TENSOR_READ_LAZY_AUTO;
-                } else if (argv[i] == "on") {
+                } else if (v == "on") {
                     trl = LLAMA_TENSOR_READ_LAZY_ON;
                 } else {
                     invalid_param = true;
@@ -1330,6 +1331,7 @@ static std::vector<cmd_params_instance> get_cmd_params_instances(const cmd_param
     for (const auto & ncmoe : params.n_cpu_moe)
     for (const auto & sm : params.split_mode)
     for (const auto & lm : params.load_mode)
+    for (const auto & trl : params.tensor_read_lazy)
     for (const auto & mg : params.main_gpu)
     for (const auto & devs : params.devices)
     for (const auto & ts : params.tensor_split)
@@ -1369,6 +1371,7 @@ static std::vector<cmd_params_instance> get_cmd_params_instances(const cmd_param
                 /* .n_cpu_moe             = */ ncmoe,
                 /* .split_mode            = */ sm,
                 /* .load_mode             = */ lm,
+                /* .tensor_read_lazy     = */ trl,
                 /* .main_gpu              = */ mg,
                 /* .no_kv_offload         = */ nkvo,
                 /* .flash_attn            = */ fa,
@@ -1405,6 +1408,7 @@ static std::vector<cmd_params_instance> get_cmd_params_instances(const cmd_param
                 /* .n_cpu_moe             = */ ncmoe,
                 /* .split_mode            = */ sm,
                 /* .load_mode             = */ lm,
+                /* .tensor_read_lazy     = */ trl,
                 /* .main_gpu              = */ mg,
                 /* .no_kv_offload         = */ nkvo,
                 /* .flash_attn            = */ fa,
@@ -1441,6 +1445,7 @@ static std::vector<cmd_params_instance> get_cmd_params_instances(const cmd_param
                 /* .n_cpu_moe             = */ ncmoe,
                 /* .split_mode            = */ sm,
                 /* .load_mode             = */ lm,
+                /* .tensor_read_lazy     = */ trl,
                 /* .main_gpu              = */ mg,
                 /* .no_kv_offload         = */ nkvo,
                 /* .flash_attn            = */ fa,
@@ -1519,7 +1524,6 @@ struct test {
         type_v         = inst.type_v;
         n_gpu_layers   = inst.n_gpu_layers;
         n_cpu_moe      = inst.n_cpu_moe;
-        tensor_read_lazy = inst.tensor_read_lazy;
         split_mode     = inst.split_mode;
         load_mode      = inst.load_mode;
         main_gpu       = inst.main_gpu;
